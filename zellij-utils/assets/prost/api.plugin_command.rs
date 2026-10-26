@@ -1280,6 +1280,8 @@ pub struct ShowPaneWithIdPayload {
     pub should_float_if_hidden: bool,
     #[prost(bool, tag = "3")]
     pub should_focus_pane: bool,
+    #[prost(uint64, optional, tag="4")]
+    pub tab_id: ::core::option::Option<u64>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct NewTabsWithLayoutInfoPayload {
