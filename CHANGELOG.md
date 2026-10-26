@@ -44,6 +44,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 * fix(plugins): a message to an unknown plugin alias shows an error naming it (https://github.com/zellij-org/zellij/pull/6175)
 * fix: fall back to modification time when listing sessions on systems where creation time is not available (https://github.com/zellij-org/zellij/pull/6177)
 * fix(windows): sessions and web servers started over SSH outlive the connection (https://github.com/zellij-org/zellij/pull/6176)
+* (BREAKING CHANGE zellij-tile) `show_pane_with_id` takes a `tab_id: Option<usize>`; with a tab id, a hidden pane is moved to that tab and shown there
+    * Migration help: add `None` as the last argument to keep the current behavior
 
 ## [0.46.1] - 2026-11-24
 * fix: "Show inbox" opens the inbox even when it's empty (https://github.com/zellij-org/zellij/pull/5869)
