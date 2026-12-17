@@ -1282,6 +1282,8 @@ pub struct ShowPaneWithIdPayload {
     pub should_float_if_hidden: bool,
     #[prost(bool, tag = "3")]
     pub should_focus_pane: bool,
+    #[prost(uint64, optional, tag = "4")]
+    pub tab_id: ::core::option::Option<u64>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct NewTabsWithLayoutInfoPayload {
@@ -2189,6 +2191,11 @@ pub struct HideFloatingPanesPayload {
 pub struct ShowFloatingPanesPayload {
     #[prost(uint32, optional, tag = "1")]
     pub tab_id: ::core::option::Option<u32>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ShowPaneWithIdResponse {
+    #[prost(string, optional, tag = "1")]
+    pub error: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ShowFloatingPanesResponse {
