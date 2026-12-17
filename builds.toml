@@ -58,7 +58,6 @@ stack = [
   "feat/show-pane-in-tab",
   "feat/plugin-middle-click",
   "fix/merge-permission-grants",
-  "fix/plugin-click-after-tab-switch",
 ]
 targets = ["linux-musl"]
 prerelease = true
