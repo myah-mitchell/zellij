@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 * feat: plugins can add clickable items to pane frames
 * (BREAKING CHANGE zellij-tile) `show_pane_with_id` takes a `tab_id` to show a hidden pane in that tab, and returns a `Result`
     * Migration help: add `None` as the last argument to keep the current behavior; with `None` the result is always `Ok(())`
+* feat: plugins receive middle clicks and middle-button drags, and horizontal scroll in popups
 
 ## [0.46.2] - 2026-12-23
 * fix: render after toggling pane pin mode (https://github.com/zellij-org/zellij/pull/5978)
