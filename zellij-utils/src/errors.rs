@@ -623,6 +623,7 @@ pub enum ScreenContext {
     SubscribeToEvents,
     NotifyEventSubscribers,
     PaneMirror,
+    FrameItems,
     // Pane-targeting CLI variants
     ScrollUpWithPaneId,
     ScrollDownWithPaneId,
