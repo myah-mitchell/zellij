@@ -5576,6 +5576,8 @@ pub enum PluginCommand {
     RequestDiagnostics(crate::diagnostics::DiagnosticsRequest),
     SetPaneFrameItems(PaneId, Vec<FrameItem>),
     SetDefaultFrameItems(Vec<FrameItem>),
+    ShowPaneWithIdInTab(PaneId, usize, bool, bool), // usize -> tab_id, bools -> should_float_if_hidden,
+                                                    // should_focus_pane
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
