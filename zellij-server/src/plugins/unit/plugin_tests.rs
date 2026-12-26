@@ -7735,6 +7735,132 @@ pub fn show_pane_with_id_plugin_command() {
     assert_snapshot!(format!("{:#?}", focus_pane_event));
 }
 
+/// The move a plugin asked the screen for, and the show that followed it.
+type MoveThenShow = (Option<(PaneId, usize)>, Option<(PaneId, bool)>);
+
+/// Presses the fixture's `show_pane_with_id_in_tab` key against a screen that answers the move
+/// with `move_exit_status`, or with no exit status (as when the move isn't confirmed in time).
+/// Returns the move the plugin asked for and the show that followed it, if one came within a
+/// second of the move.
+fn show_pane_with_id_in_tab_through_fixture(move_exit_status: Option<i32>) -> MoveThenShow {
+    let temp_folder = tempdir().unwrap(); // placed explicitly in the test scope because its
+                                          // destructor removes the directory
+    let plugin_host_folder = PathBuf::from(temp_folder.path());
+    let cache_path = plugin_host_folder.join("permissions_test.kdl");
+    let (plugin_thread_sender, screen_receiver, teardown) =
+        create_plugin_thread(Some(plugin_host_folder), None);
+    let run_plugin = RunPluginOrAlias::RunPlugin(RunPlugin {
+        _allow_exec_host_cmd: false,
+        location: RunPluginLocation::File(PathBuf::from(&*PLUGIN_FIXTURE)),
+        configuration: Default::default(),
+        ..Default::default()
+    });
+    let client_id = 1;
+    let size = Size {
+        cols: 121,
+        rows: 20,
+    };
+    let screen_thread = std::thread::Builder::new()
+        .name("fake_screen_thread".to_string())
+        .spawn({
+            let plugin_thread_sender = plugin_thread_sender.clone();
+            move || {
+                let mut deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                let mut moved_to_tab = None;
+                loop {
+                    let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                    let Ok((event, _err_ctx)) = screen_receiver.recv_timeout(remaining) else {
+                        return (moved_to_tab, None);
+                    };
+                    match event {
+                        ScreenInstruction::RequestPluginPermissions(_, plugin_permission) => {
+                            let _ = plugin_thread_sender.send(
+                                PluginInstruction::PermissionRequestResult(
+                                    0,
+                                    Some(client_id),
+                                    plugin_permission.permissions,
+                                    PermissionStatus::Granted,
+                                    Some(cache_path.clone()),
+                                ),
+                            );
+                        },
+                        ScreenInstruction::MoveHiddenPaneToTab(pane_id, tab_id, mut completion) => {
+                            moved_to_tab = Some((pane_id, tab_id));
+                            if let (Some(completion), Some(exit_status)) =
+                                (completion.as_mut(), move_exit_status)
+                            {
+                                completion.set_exit_status(exit_status);
+                                if exit_status != 0 {
+                                    completion.set_error_message("Tab not found".to_string());
+                                }
+                            }
+                            drop(completion);
+                            deadline =
+                                std::time::Instant::now() + std::time::Duration::from_secs(1);
+                        },
+                        ScreenInstruction::UnsuppressOrExpandPane(pane_id, should_float) => {
+                            return (moved_to_tab, Some((pane_id, should_float)));
+                        },
+                        _ => {},
+                    }
+                }
+            }
+        })
+        .unwrap();
+
+    let _ = plugin_thread_sender.send(PluginInstruction::AddClient(client_id));
+    let _ = plugin_thread_sender.send(PluginInstruction::Load(
+        Some(false),
+        false,
+        false, // close_replaced_pane
+        Some("test_plugin".to_owned()),
+        run_plugin,
+        Some(1),
+        None,
+        client_id,
+        size,
+        None,
+        None,
+        false,
+        None,
+        None,
+        None,
+    ));
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let _ = plugin_thread_sender.send(PluginInstruction::Update(vec![(
+        None,
+        Some(client_id),
+        Event::Key(KeyWithModifier::new(BareKey::Char('y')).with_ctrl_modifier()), // this triggers the event in the fixture plugin
+    )]));
+    let result = screen_thread.join().unwrap();
+    teardown();
+    result
+}
+
+#[test]
+#[ignore]
+pub fn show_pane_with_id_in_tab_plugin_command() {
+    let (moved_to_tab, shown) = show_pane_with_id_in_tab_through_fixture(Some(0));
+    assert_eq!(moved_to_tab, Some((PaneId::Terminal(1), 2)));
+    assert_eq!(shown, Some((PaneId::Terminal(1), true)));
+}
+
+#[test]
+#[ignore]
+pub fn show_pane_with_id_in_tab_plugin_command_with_an_unknown_tab() {
+    let (moved_to_tab, shown) = show_pane_with_id_in_tab_through_fixture(Some(1));
+    assert_eq!(moved_to_tab, Some((PaneId::Terminal(1), 2)));
+    assert_eq!(shown, None);
+}
+
+#[test]
+#[ignore]
+pub fn show_pane_with_id_in_tab_plugin_command_shows_the_pane_when_the_move_is_unconfirmed() {
+    let (moved_to_tab, shown) = show_pane_with_id_in_tab_through_fixture(None);
+    assert_eq!(moved_to_tab, Some((PaneId::Terminal(1), 2)));
+    assert_eq!(shown, Some((PaneId::Terminal(1), true)));
+}
+
 #[test]
 #[ignore]
 pub fn open_command_pane_background_plugin_command() {

@@ -113,8 +113,8 @@ use zellij_utils::{
             ProtobufOpenTerminalPaneInPlaceOfPaneIdResponse, ProtobufOpenTerminalResponse,
             ProtobufParseLayoutResponse, ProtobufPluginCommand, ProtobufReadConfigResponse,
             ProtobufRenameLayoutResponse, ProtobufSaveLayoutResponse, ProtobufSaveSessionResponse,
-            ProtobufShowFloatingPanesResponse, ProtobufSlotCommandResponse,
-            ProtobufWriteThemeFileResponse,
+            ProtobufShowFloatingPanesResponse, ProtobufShowPaneWithIdInTabResponse,
+            ProtobufSlotCommandResponse, ProtobufWriteThemeFileResponse,
         },
         plugin_ids::{ProtobufPluginIds, ProtobufZellijVersion},
     },
@@ -1367,6 +1367,18 @@ fn host_run_plugin_command(mut caller: Caller<'_, PluginEnv>) {
                     ) => show_pane_with_id(
                         env,
                         pane_id.into(),
+                        should_float_if_hidden,
+                        should_focus_pane,
+                    ),
+                    PluginCommand::ShowPaneWithIdInTab(
+                        pane_id,
+                        tab_id,
+                        should_float_if_hidden,
+                        should_focus_pane,
+                    ) => show_pane_with_id_in_tab(
+                        env,
+                        pane_id.into(),
+                        tab_id,
                         should_float_if_hidden,
                         should_focus_pane,
                     ),
@@ -3786,6 +3798,52 @@ fn show_pane_with_id(
                 should_float_if_hidden,
             ));
     }
+}
+
+/// Moves a pane hidden on its own into the tab with `tab_id`, then shows it.
+fn show_pane_with_id_in_tab(
+    env: &PluginEnv,
+    pane_id: PaneId,
+    tab_id: usize,
+    should_float_if_hidden: bool,
+    should_focus_pane: bool,
+) {
+    // the screen runs instructions in order, so the show always follows the move
+    let (completion_tx, completion_rx) = oneshot::channel();
+    let send_result = env
+        .senders
+        .send_to_screen(ScreenInstruction::MoveHiddenPaneToTab(
+            pane_id,
+            tab_id,
+            Some(NotificationEnd::new(completion_tx)),
+        ));
+    let (should_show, error) = match send_result {
+        Err(e) => (false, Some(format!("{}", e))),
+        Ok(()) => {
+            let result =
+                wait_for_action_completion(completion_rx, "show_pane_with_id_in_tab", false);
+            match result.exit_status {
+                Some(0) => (true, None),
+                Some(_) => (
+                    false,
+                    Some(
+                        result
+                            .error_message
+                            .unwrap_or_else(|| "Failed to move the pane".to_owned()),
+                    ),
+                ),
+                None => (
+                    true,
+                    Some("Timed out waiting for the pane to move; it is still shown".to_owned()),
+                ),
+            }
+        },
+    };
+    if should_show {
+        show_pane_with_id(env, pane_id, should_float_if_hidden, should_focus_pane);
+    }
+    let response = ProtobufShowPaneWithIdInTabResponse { error };
+    let _ = wasi_write_object(env, &response.encode_to_vec());
 }
 
 fn prompt(env: &PluginEnv, request_id: u64, request: PromptRequest) {
@@ -7194,6 +7252,7 @@ fn required_permission(command: &PluginCommand) -> Option<PermissionType> {
         | PluginCommand::RenameTab(..)
         | PluginCommand::DisconnectOtherClients
         | PluginCommand::ShowPaneWithId(..)
+        | PluginCommand::ShowPaneWithIdInTab(..)
         | PluginCommand::HidePaneWithId(..)
         | PluginCommand::RerunCommandPane(..)
         | PluginCommand::ResizePaneIdWithDirection(..)

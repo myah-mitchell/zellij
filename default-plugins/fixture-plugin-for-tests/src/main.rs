@@ -656,6 +656,9 @@ impl ZellijPlugin for State {
                 BareKey::Char('z') if key.has_only_modifiers(&[KeyModifier::Ctrl]) => {
                     go_to_tab_name(&format!("{:?}", self.configuration));
                 },
+                BareKey::Char('y') if key.has_only_modifiers(&[KeyModifier::Ctrl]) => {
+                    let _ = show_pane_with_id_in_tab(PaneId::Terminal(1), 2, true, false);
+                },
                 BareKey::Char('1') if key.has_only_modifiers(&[KeyModifier::Ctrl]) => {
                     request_permission(&[PermissionType::ReadApplicationState]);
                 },

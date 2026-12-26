@@ -5539,6 +5539,8 @@ pub enum PluginCommand {
     UnregisterSettingsEntry,
     RemoteConnections(crate::remote::RemoteCommand),
     RequestDiagnostics(crate::diagnostics::DiagnosticsRequest),
+    ShowPaneWithIdInTab(PaneId, usize, bool, bool), // usize -> tab_id, bools -> should_float_if_hidden,
+                                                    // should_focus_pane
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

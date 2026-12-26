@@ -276,6 +276,7 @@ enum CommandName {
   UnregisterSettingsEntry = 285;
   RemoteConnections = 286;
   RequestDiagnostics = 287;
+  ShowPaneWithIdInTab = 288;
 }
 
 message PluginCommand {
@@ -489,6 +490,7 @@ message PluginCommand {
     string register_settings_entry_payload = 226;
     string remote_connections_payload = 227;
     api.diagnostics.DiagnosticsRequest request_diagnostics_payload = 228;
+    ShowPaneWithIdInTabPayload show_pane_with_id_in_tab_payload = 229;
   }
 }
 
@@ -1082,6 +1084,13 @@ message ShowPaneWithIdPayload {
   PaneId pane_id = 1;
   bool should_float_if_hidden = 2;
   bool should_focus_pane = 3;
+}
+
+message ShowPaneWithIdInTabPayload {
+  PaneId pane_id = 1;
+  uint64 tab_id = 2;
+  bool should_float_if_hidden = 3;
+  bool should_focus_pane = 4;
 }
 
 message NewTabsWithLayoutInfoPayload {
@@ -1680,6 +1689,10 @@ message HideFloatingPanesPayload {
 
 message ShowFloatingPanesPayload {
   optional uint32 tab_id = 1;
+}
+
+message ShowPaneWithIdInTabResponse {
+  optional string error = 1;
 }
 
 message ShowFloatingPanesResponse {
