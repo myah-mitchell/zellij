@@ -84,6 +84,8 @@ struct ScreenLog {
     granted: Vec<PluginId>,
     /// The plugin panes the session has, for a plugin's layout dump.
     dump_slots: Vec<PluginId>,
+    frame_items_set_by: Vec<PluginId>,
+    frame_items_cleared_for: Vec<PluginId>,
 }
 
 impl ScreenLog {
@@ -101,6 +103,8 @@ impl ScreenLog {
             collapsed: HashSet::new(),
             granted: vec![],
             dump_slots: vec![],
+            frame_items_set_by: vec![],
+            frame_items_cleared_for: vec![],
         }
     }
     fn receive_one(&mut self, timeout: Duration) {
@@ -183,6 +187,12 @@ impl ScreenLog {
                         response_channel,
                     });
             },
+            ScreenInstruction::SetDefaultFrameItems { plugin_id, .. } => {
+                self.frame_items_set_by.push(plugin_id);
+            },
+            ScreenInstruction::ClearFrameItemsOfPlugin(plugin_id) => {
+                self.frame_items_cleared_for.push(plugin_id);
+            },
             _ => {},
         }
     }
@@ -203,6 +213,15 @@ impl ScreenLog {
         while self.granted.len() < count {
             if Instant::now() > deadline {
                 panic!("timed out waiting for {} permission grants", count);
+            }
+            self.receive_one(Duration::from_millis(100));
+        }
+    }
+    fn wait_for(&mut self, description: &str, condition: impl Fn(&ScreenLog) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !condition(self) {
+            if Instant::now() > deadline {
+                panic!("timed out waiting for: {}", description);
             }
             self.receive_one(Duration::from_millis(100));
         }
@@ -1017,4 +1036,69 @@ pub fn an_action_a_plugin_cant_run_is_an_error() {
         "Err(\"zellij_can't_run_ListClients_from_a_plugin:_Unsupported_action\")",
         "the plugin gets an error, and doesn't panic"
     );
+}
+
+fn shared_slot_with_frame_items(
+    sender: &SenderWithContext<PluginInstruction>,
+    screen: &mut ScreenLog,
+    client_id: ClientId,
+) -> PluginId {
+    load(
+        sender,
+        shared_fixture(&[("label", "a"), ("frame_items", "true")]),
+        0,
+        client_id,
+    );
+    screen.wait_until("the shared slot was granted its permission", |renders| {
+        renders
+            .values()
+            .any(|rendered| field(rendered, "permissions") == "Granted")
+    });
+    let slot_id = *screen
+        .renders
+        .iter()
+        .find(|(_, rendered)| field(rendered, "permissions") == "Granted")
+        .map(|((slot_id, _), _)| slot_id)
+        .unwrap();
+    screen.wait_for(
+        "the slot places its frame items once it renders",
+        |screen| screen.frame_items_set_by.contains(&slot_id),
+    );
+    screen.frame_items_cleared_for.clear();
+    slot_id
+}
+
+#[test]
+#[ignore]
+pub fn a_crashed_shared_plugin_loses_its_frame_items() {
+    let (sender, mut screen, teardown, _temp_folder) = start();
+    let client_id = 1;
+    let _ = sender.send(PluginInstruction::AddClient(client_id));
+    let slot_id = shared_slot_with_frame_items(&sender, &mut screen, client_id);
+    pipe_to_slot(&sender, "panic", slot_id, client_id);
+    screen.wait_for("the slot's frame items are cleared", |screen| {
+        screen.frame_items_cleared_for.contains(&slot_id)
+    });
+    teardown();
+}
+
+#[test]
+#[ignore]
+pub fn a_shared_plugin_reloaded_by_url_loses_its_frame_items() {
+    let (sender, mut screen, teardown, _temp_folder) = start();
+    let client_id = 1;
+    let _ = sender.send(PluginInstruction::AddClient(client_id));
+    let slot_id = shared_slot_with_frame_items(&sender, &mut screen, client_id);
+    let _ = sender.send(PluginInstruction::Reload(
+        Some(false),
+        None,
+        shared_fixture(&[("label", "a"), ("frame_items", "true")]),
+        0,
+        Size { cols: 80, rows: 5 },
+        None,
+    ));
+    screen.wait_for("the slot's frame items are cleared", |screen| {
+        screen.frame_items_cleared_for.contains(&slot_id)
+    });
+    teardown();
 }
