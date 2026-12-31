@@ -58,5 +58,5 @@ stack = [
   "feat/show-pane-in-tab",
   "feat/plugin-middle-click",
 ]
-targets = ["linux-musl"]
+#targets = ["linux-musl"]
 prerelease = true
