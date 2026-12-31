@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 * feat: allow connecting inbox/session-manager to remote machines through the web client (https://github.com/zellij-org/zellij/pull/6035)
 * feat: DevTools plugin and `zellij action dump-diagnostics` (https://github.com/zellij-org/zellij/pull/6052)
 * feat: plugins can add clickable items to pane frames
+* feat: `show_pane_with_id_in_tab` plugin API to show a hidden pane in another tab
 
 ## [0.46.2] - 2026-12-23
 * fix: render after toggling pane pin mode (https://github.com/zellij-org/zellij/pull/5978)

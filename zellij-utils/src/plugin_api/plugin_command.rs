@@ -146,7 +146,8 @@ pub use super::generated_api::api::{
         SetSelfCollapsedPayload, SetSelfMouseSelectionSupportPayload,
         SetSoftKeyboardPayload as ProtobufSetSoftKeyboardPayload, SetTimeoutPayload,
         ShowCursorPayload, ShowFloatingPanesPayload as ProtobufShowFloatingPanesPayload,
-        ShowFloatingPanesResponse as ProtobufShowFloatingPanesResponse, ShowPaneWithIdPayload,
+        ShowFloatingPanesResponse as ProtobufShowFloatingPanesResponse, ShowPaneWithIdInTabPayload,
+        ShowPaneWithIdInTabResponse as ProtobufShowPaneWithIdInTabResponse, ShowPaneWithIdPayload,
         ShowSlotPayload, SlotCommandResponse as ProtobufSlotCommandResponse, StackPanesPayload,
         SubscribePayload, SwitchSessionPayload, SwitchTabToIdPayload, SwitchTabToPayload,
         ThemeEntry as ProtobufThemeEntry, ThemeSource as ProtobufThemeSource,
@@ -1673,6 +1674,21 @@ impl TryFrom<ProtobufPluginCommand> for PluginCommand {
                     ))
                 },
                 _ => Err("Mismatched payload for ShowPaneWithId"),
+            },
+            Some(CommandName::ShowPaneWithIdInTab) => match protobuf_plugin_command.payload {
+                Some(Payload::ShowPaneWithIdInTabPayload(payload)) => {
+                    let pane_id = payload
+                        .pane_id
+                        .and_then(|p_id| PaneId::try_from(p_id).ok())
+                        .ok_or("Failed to parse ShowPaneWithIdInTab command")?;
+                    Ok(PluginCommand::ShowPaneWithIdInTab(
+                        pane_id,
+                        payload.tab_id as usize,
+                        payload.should_float_if_hidden,
+                        payload.should_focus_pane,
+                    ))
+                },
+                _ => Err("Mismatched payload for ShowPaneWithIdInTab"),
             },
             Some(CommandName::OpenCommandPaneBackground) => match protobuf_plugin_command.payload {
                 Some(Payload::OpenCommandPaneBackgroundPayload(command_to_run_payload)) => {
@@ -4083,6 +4099,22 @@ impl TryFrom<PluginCommand> for ProtobufPluginCommand {
                     should_float_if_hidden,
                     should_focus_pane,
                 })),
+            }),
+            PluginCommand::ShowPaneWithIdInTab(
+                pane_id_to_show,
+                tab_id,
+                should_float_if_hidden,
+                should_focus_pane,
+            ) => Ok(ProtobufPluginCommand {
+                name: CommandName::ShowPaneWithIdInTab as i32,
+                payload: Some(Payload::ShowPaneWithIdInTabPayload(
+                    ShowPaneWithIdInTabPayload {
+                        pane_id: ProtobufPaneId::try_from(pane_id_to_show).ok(),
+                        tab_id: tab_id as u64,
+                        should_float_if_hidden,
+                        should_focus_pane,
+                    },
+                )),
             }),
             PluginCommand::OpenCommandPaneBackground(command_to_run, context) => {
                 let context: Vec<_> = context
@@ -6744,6 +6776,15 @@ mod tests {
             let decoded: PluginCommand = protobuf.try_into().expect("decode");
             assert_eq!(format!("{:?}", decoded), format!("{:?}", original));
         }
+    }
+
+    #[test]
+    fn show_pane_with_id_in_tab_round_trips() {
+        use crate::data::PaneId;
+        let original = PluginCommand::ShowPaneWithIdInTab(PaneId::Terminal(1), 2, true, false);
+        let protobuf: ProtobufPluginCommand = original.clone().try_into().expect("encode");
+        let decoded: PluginCommand = protobuf.try_into().expect("decode");
+        assert_eq!(format!("{:?}", decoded), format!("{:?}", original));
     }
 
     #[test]
