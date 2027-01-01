@@ -145,6 +145,7 @@ failed_in_field!(
     command::ListTokensResponse,
     command::RevokeAllWebTokensResponse,
     command::RenameWebTokenResponse,
+    command::ShowPaneWithIdInTabResponse,
 );
 
 /// A layout's error has no text: the syntax error `parse_layout` falls back to.
@@ -279,6 +280,7 @@ answers! {
     RenameWebLoginToken => command::RenameWebTokenResponse,
     ShowFloatingPanes => command::ShowFloatingPanesResponse,
     HideFloatingPanes => command::HideFloatingPanesResponse,
+    ShowPaneWithIdInTab => command::ShowPaneWithIdInTabResponse,
 }
 
 #[cfg(test)]
