@@ -32,15 +32,6 @@
 # cover what changed since the previous release with the same prefix. Do not
 # let one build's prefix start with another's.
 
-# Upstream's main as it is, since upstream publishes no nightly builds.
-[build.nightly]
-tag = "nightly-v{upstream}-{date}"
-base = "upstream:main"
-stack = []
-on = "nightly"
-targets = ["linux-musl"]
-keep = 7
-
 # This fork's own release. Everything the fork carried has been merged
 # upstream, so the stack is empty for now; add a branch or an upstream pull
 # request to it, and bump version, to release a build with them.

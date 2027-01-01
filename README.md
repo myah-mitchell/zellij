@@ -123,8 +123,8 @@ already in the base. Drop it from the stack when convenient.
 | `zellij-x86_64-unknown-linux-gnu.tar.gz` | Linux with glibc 2.39 or newer (Ubuntu 24.04, Debian 13). Use this one for `zellij window`, including under WSLg. |
 | `zellij-x86_64-pc-windows-msvc.zip` | Windows. `zellij.exe`, and `zellij-window.exe` when the build has it. |
 
-A build makes all three unless its `targets` in `builds.toml` names fewer;
-`nightly` makes only the musl one. Each comes with a `.sha256sum`. The release notes list the base and every
+A build makes all three unless its `targets` in `builds.toml` names fewer.
+Each comes with a `.sha256sum`. The release notes list the base and every
 stacked ref with the commit each was at, then the conventional commits since
 the previous release with the same tag prefix. A series' first release covers
 everything since the upstream release its base descends from.
@@ -141,12 +141,12 @@ anyway, so they never see a build.
 
 ## Tag prefixes
 
-Every tag starts with a fixed prefix (`fork-v`, `fork-ea-v`, `nightly-v`), and
-that prefix names the series. Upstream's `release.yml`, which every build
-carries, triggers on `v*.*.*`; a prefixed tag never matches it, so a fork
-release cannot start a competing upstream release. Upstream's own tags are not
-stored in this fork for the same reason. The publish job fetches them into the
-runner when it needs one for release notes.
+Every tag starts with a fixed prefix (`fork-v`, `fork-ea-v`), and that prefix
+names the series. Upstream's `release.yml`, which every build carries, triggers
+on `v*.*.*`; a prefixed tag never matches it, so a fork release cannot start a
+competing upstream release. Upstream's own tags are not stored in this fork for
+the same reason. The publish job fetches them into the runner when it needs one
+for release notes.
 
 Do not run upstream's `release.yml` from the Actions tab here. It builds a
 draft release named `Release main`, by upstream's process rather than this one.
