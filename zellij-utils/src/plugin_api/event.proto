@@ -99,6 +99,8 @@ enum EventType {
     RemoteConnectionsUpdate = 73;
     Diagnostics = 74;
     PluginApiTrace = 75;
+    /// A clickable frame item this plugin placed on a pane frame was clicked
+    FrameItemClicked = 76;
 }
 
 message EventNameList {
@@ -173,6 +175,7 @@ message Event {
     string remote_connections_update_payload = 65;
     api.diagnostics.DiagnosticsReport diagnostics_payload = 66;
     api.diagnostics.ApiTraceBatch plugin_api_trace_payload = 67;
+    FrameItemClickedPayload frame_item_clicked_payload = 68;
   }
 }
 
@@ -1142,4 +1145,23 @@ message LiveViewStateChangedPayload {
   bool pinned = 7;
   optional LiveViewSize source_size = 8;
   string release_key = 9;
+}
+
+message FrameItem {
+  string id = 1;
+  string text = 2;
+  bool is_clickable = 3;
+}
+
+enum FrameItemMouseButton {
+  FrameItemMouseButtonLeft = 0;
+  FrameItemMouseButtonRight = 1;
+  FrameItemMouseButtonMiddle = 2;
+}
+
+message FrameItemClickedPayload {
+  PaneId pane_id = 1;
+  string item_id = 2;
+  FrameItemMouseButton button = 3;
+  repeated key.Key.KeyModifier modifiers = 4;
 }
