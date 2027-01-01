@@ -42,8 +42,8 @@ the top of the file list every key.
 
 ```toml
 [build.fork]
-tag = "fork-v{version}"
-version = "0.46.3"
+tag = "fork-v{upstream}-r{version}"
+version = "8"
 base = "upstream:main"
 stack = ["feat/my-change", "upstream:pull/5714"]
 ```
@@ -51,12 +51,20 @@ stack = ["feat/my-change", "upstream:pull/5714"]
 A ref is `upstream:<branch>`, `upstream:pull/<number>` for an upstream pull
 request as its author last pushed it, or a branch of this fork.
 
+In a tag, `{upstream}` is the version in the base's `Cargo.toml`, `{version}`
+is the table's own `version`, and `{date}` is the build date. That table's tag
+comes out as `fork-v0.47.0-r8`. The version is the one `zellij --version`
+prints, and on upstream's `main` it is the release upstream is working toward.
+The `r` number is this fork's own counter: it goes up by one with every
+release and never resets, so it cannot be mistaken for an upstream patch
+release.
+
 ### Cutting a release
 
 Edit `builds.toml` and push it to `fork-tooling`. The push builds every table
 that changed and publishes each one whose tests and builds all pass. To release
-a new version of `fork`, bump its `version`; to try an upstream pull request,
-add it to a stack, or add a new table for it.
+a new version of `fork`, add one to its `version`; to try an upstream pull
+request, add it to a stack, or add a new table for it.
 
 A table whose tag already exists is skipped rather than rebuilt, so a release
 is never overwritten. Bump `version` to release again. A tag with `{date}` in
@@ -133,12 +141,12 @@ anyway, so they never see a build.
 
 ## Tag prefixes
 
-Every tag starts with a fixed prefix (`fork-v`, `nightly-v`), and that prefix
-names the series. Upstream's `release.yml`, which every build carries, triggers
-on `v*.*.*`; a prefixed tag never matches it, so a fork release cannot start a
-competing upstream release. Upstream's own tags are not stored in this fork for
-the same reason. The publish job fetches them into the runner when it needs one
-for release notes.
+Every tag starts with a fixed prefix (`fork-v`, `fork-ea-v`, `nightly-v`), and
+that prefix names the series. Upstream's `release.yml`, which every build
+carries, triggers on `v*.*.*`; a prefixed tag never matches it, so a fork
+release cannot start a competing upstream release. Upstream's own tags are not
+stored in this fork for the same reason. The publish job fetches them into the
+runner when it needs one for release notes.
 
 Do not run upstream's `release.yml` from the Actions tab here. It builds a
 draft release named `Release main`, by upstream's process rather than this one.

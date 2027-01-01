@@ -13,6 +13,8 @@
 #   on          "change" (default) builds only when this table changes.
 #               "nightly" also builds every night that its inputs moved.
 #   version     Filled into {version}. Bumping it cuts the next release.
+#               `fork` uses a plain counter that never resets, so its tags
+#               stay in order when {upstream} moves.
 #   prerelease  Marks the release as a prerelease. Defaults to true for
 #               nightly builds and false otherwise.
 #   publish     false makes the build test and compile but never release.
@@ -42,16 +44,19 @@ keep = 7
 # This fork's own release. Everything the fork carried has been merged
 # upstream, so the stack is empty for now; add a branch or an upstream pull
 # request to it, and bump version, to release a build with them.
+# The tag reads fork-v0.47.0-r8: the base's version, then this fork's own
+# release counter. The base is upstream's main, so {upstream} is the version
+# upstream is working toward, not one it has released.
 [build.fork]
-tag = "fork-v{version}"
-version = "0.46.6"
+tag = "fork-v{upstream}-r{version}"
+version = "8"
 base = "upstream:main"
 stack = []
 
-# EA's of this fork's own release.
+# EA's of this fork's own release. The date orders them, so there is no
+# version to bump: change the stack, or run the workflow with publish on.
 [build.fork-ea]
-tag = "fork-ea-v{version}-{date}"
-version = "0.46.7"
+tag = "fork-ea-v{upstream}-{date}"
 base = "upstream:main"
 stack = [
   "feat/plugin-frame-items",
