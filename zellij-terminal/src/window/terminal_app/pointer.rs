@@ -15,12 +15,19 @@ use winit::event::{ElementState, MouseScrollDelta, TouchPhase};
 use winit::window::CursorIcon;
 use zellij_utils::input::mouse::MouseEvent;
 use zellij_utils::ipc::ClientToServerMsg;
+use zellij_utils::position::Position;
 
 impl App {
     pub(in crate::window) fn on_cursor_moved(
         &mut self,
         position: winit::dpi::PhysicalPosition<f64>,
     ) {
+        if !self.mouse.pointer.mouse_moved_while_lent(position) {
+            self.move_pointer(position);
+        }
+    }
+
+    pub(in crate::window) fn move_pointer(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
         self.show_pointer();
         let (geometry, modifiers) = (self.geometry.get(), self.modifiers);
         let event = self.mouse.pointer.moved(position, geometry, modifiers);
@@ -444,6 +451,18 @@ impl App {
         now: Instant,
     ) {
         self.show_pointer();
+        let momentum = self.momentum_enabled();
+        self.scroll(delta, phase, now, momentum, None);
+    }
+
+    pub(in crate::window) fn scroll(
+        &mut self,
+        delta: MouseScrollDelta,
+        phase: TouchPhase,
+        now: Instant,
+        momentum: bool,
+        place: Option<Position>,
+    ) {
         if self.notice.is_some() {
             self.notice_wheel(delta);
             return;
@@ -451,8 +470,20 @@ impl App {
         self.mouse.selecting = false;
         self.set_selection(None);
         let (geometry, modifiers) = (self.geometry.get(), self.modifiers);
-        let events = self.mouse.pointer.wheel(delta, geometry, modifiers);
-        if self.momentum_enabled() {
+        let pointer = &mut self.mouse.pointer;
+        let (events, position, cell) = match place {
+            Some(place) => (
+                pointer.wheel_at(delta, place, geometry, modifiers),
+                place,
+                Some(mouse::cell_of(place)),
+            ),
+            None => (
+                pointer.wheel(delta, geometry, modifiers),
+                pointer.position(geometry),
+                pointer.cell_if_inside(geometry),
+            ),
+        };
+        if momentum {
             match delta {
                 MouseScrollDelta::LineDelta(..) => self.stop_momentum(),
                 MouseScrollDelta::PixelDelta(pixels) => {
@@ -460,8 +491,8 @@ impl App {
                         phase,
                         pixels: pixels.y,
                         at: now,
-                        target: self.momentum_target(),
-                        position: self.mouse.pointer.position(geometry),
+                        target: momentum::target_at(self.state.geometry(), cell),
+                        position,
                         modifiers,
                         cell_height: geometry.cell_height.max(1) as f64,
                         friction: self.options.scroll_momentum_friction,
@@ -469,6 +500,8 @@ impl App {
                     self.momentum.touchpad(touch);
                 },
             }
+        } else {
+            self.stop_momentum();
         }
         self.point(events);
     }
@@ -518,6 +551,9 @@ impl App {
     }
 
     pub(in crate::window) fn on_cursor_left(&mut self) {
+        if self.mouse.pointer.mouse_left_while_lent() {
+            return;
+        }
         self.show_pointer();
         self.stop_momentum();
         self.mouse.pointer.left();
@@ -527,6 +563,7 @@ impl App {
 
     pub(in crate::window) fn on_focus_lost(&mut self) {
         self.stop_momentum();
+        self.mouse.touch.reset();
         self.show_pointer();
         if std::mem::take(&mut self.mouse.selecting)
             && self
@@ -539,6 +576,7 @@ impl App {
         let (geometry, modifiers) = (self.geometry.get(), self.modifiers);
         let events = self.mouse.pointer.focus_lost(geometry, modifiers);
         self.point(events);
+        self.mouse.pointer.take_back();
     }
 
     pub(in crate::window) fn point<I: IntoIterator<Item = MouseEvent>>(&mut self, events: I) {

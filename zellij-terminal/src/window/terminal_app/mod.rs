@@ -6,3 +6,4 @@ mod pointer;
 mod session;
 mod settings;
 mod surface;
+mod touch;

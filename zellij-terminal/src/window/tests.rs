@@ -4299,4 +4299,459 @@ mod scroll_momentum {
         let (sent, expected) = run(true, false, true);
         assert_eq!(sent, expected);
     }
+
+    impl Fling {
+        fn finger(&mut self, phase: TouchPhase, y: f64, after: u64) {
+            self.harness
+                .app
+                .on_touch_at(1, phase, at(OVER_LEFT.0, y), self.start + ms(after));
+        }
+
+        fn flick(&mut self, step: f64, hinted: bool) {
+            self.finger(TouchPhase::Started, OVER_LEFT.1, 0);
+            for index in 1..=5 {
+                let y = OVER_LEFT.1 + step * index as f64;
+                self.finger(TouchPhase::Moved, y, 10 * index);
+            }
+            if hinted {
+                self.frame(false, &[(0, 2)]);
+            }
+            self.finger(TouchPhase::Ended, OVER_LEFT.1 + step * 5.0, 55);
+        }
+    }
+
+    #[test]
+    fn a_finger_flicked_across_the_screen_keeps_scrolling_on_every_platform() {
+        for wayland in [true, false] {
+            let mut fling = Fling::offline(wayland);
+            fling.flick(40.0, true);
+            assert!(fling.coasting(), "wayland: {}", wayland);
+            let events = fling.tick(100);
+            assert_eq!(events.len(), 1);
+            assert!(events[0].wheel_up && events[0].wheel_lines > 0);
+            assert_eq!(
+                events[0].position,
+                zellij_utils::position::Position::new(10, 10),
+                "the glide scrolls where the finger landed"
+            );
+        }
+    }
+
+    #[test]
+    fn the_wheel_stops_a_finger_flick_away_from_wayland() {
+        let mut fling = Fling::offline(false);
+        fling.flick(40.0, true);
+        assert!(fling.coasting());
+        fling.wheel(MouseScrollDelta::LineDelta(0.0, 1.0), TouchPhase::Moved, 80);
+        fling.assert_stopped("the wheel takes over from the glide");
+    }
+
+    #[test]
+    fn a_finger_that_stops_before_lifting_does_not_fling() {
+        let mut fling = Fling::offline(false);
+        fling.finger(TouchPhase::Started, 200.0, 0);
+        for index in 1..=5 {
+            fling.finger(TouchPhase::Moved, 200.0 + 40.0 * index as f64, 10 * index);
+        }
+        fling.frame(false, &[(0, 2)]);
+        fling.finger(TouchPhase::Ended, 400.0, 400);
+        fling.assert_stopped("the finger rested before it lifted");
+    }
+
+    #[test]
+    fn a_finger_flick_does_not_fling_with_momentum_off() {
+        let mut fling = Fling::offline(false);
+        fling.harness.app.options.scroll_momentum = false;
+        fling.flick(40.0, true);
+        fling.assert_stopped("momentum switched off");
+    }
+
+    #[test]
+    fn a_sideways_finger_flick_does_not_fling() {
+        let mut fling = Fling::offline(false);
+        let start = fling.start;
+        let app = &mut fling.harness.app;
+        app.on_touch_at(1, TouchPhase::Started, at(100.0, 200.0), start);
+        for index in 1..=5u64 {
+            let x = 100.0 + 40.0 * index as f64;
+            app.on_touch_at(1, TouchPhase::Moved, at(x, 200.0), start + ms(10 * index));
+        }
+        fling.frame(false, &[(0, 2)]);
+        fling
+            .harness
+            .app
+            .on_touch_at(1, TouchPhase::Ended, at(300.0, 200.0), start + ms(55));
+        fling.assert_stopped("only vertical flicks glide");
+    }
+
+    #[test]
+    fn a_finger_landing_stops_the_glide_and_lifts_without_a_click() {
+        let mut fling = Fling::wired(11, false);
+        fling.flick(40.0, true);
+        assert!(fling.coasting());
+        fling.finger(TouchPhase::Started, 300.0, 80);
+        assert!(!fling.coasting());
+        fling.finger(TouchPhase::Ended, 300.0, 120);
+
+        let elsewhere = at(OVER_RIGHT.0, OVER_RIGHT.1);
+        let app = &mut fling.harness.app;
+        app.on_touch_at(1, TouchPhase::Started, elsewhere, fling.start + ms(200));
+        app.on_touch_at(1, TouchPhase::Ended, elsewhere, fling.start + ms(250));
+
+        let events: Vec<MouseEvent> = fling
+            .harness
+            .sent()
+            .into_iter()
+            .filter_map(|msg| match msg {
+                ClientToServerMsg::Action {
+                    action: Action::MouseEvent { event },
+                    ..
+                } => Some(event),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(events.len(), 9);
+        assert!(events[1..6].iter().all(|event| event.wheel_up));
+        let tapped = zellij_utils::position::Position::new(10, 80);
+        assert_eq!(
+            events[6..]
+                .iter()
+                .map(|event| (event.event_type, event.left, event.position))
+                .collect::<Vec<_>>(),
+            vec![
+                (MouseEventType::Motion, false, tapped),
+                (MouseEventType::Press, true, tapped),
+                (MouseEventType::Release, true, tapped),
+            ],
+            "the touch that stopped the glide sent nothing of its own"
+        );
+    }
+}
+
+mod touchscreen {
+    use super::*;
+    use winit::event::TouchPhase;
+    use zellij_utils::input::mouse::MouseEvent;
+    use zellij_utils::position::Position;
+
+    const FINGER: u64 = 1;
+    const OTHER: u64 = 2;
+
+    fn ms(millis: u64) -> Duration {
+        Duration::from_millis(millis)
+    }
+
+    fn mouse_events(harness: Harness) -> Vec<MouseEvent> {
+        harness
+            .actions()
+            .into_iter()
+            .map(|action| match action {
+                Action::MouseEvent { event } => event,
+                other => panic!("expected a mouse event, got {:?}", other),
+            })
+            .collect()
+    }
+
+    fn buttons(event: &MouseEvent) -> (MouseEventType, bool, bool, Position) {
+        (event.event_type, event.left, event.right, event.position)
+    }
+
+    struct Screen {
+        harness: Harness,
+        start: Instant,
+    }
+
+    impl Screen {
+        fn new(expected: usize) -> Self {
+            Self {
+                harness: Harness::new(expected, true, ""),
+                start: Instant::now(),
+            }
+        }
+
+        fn touch(&mut self, finger: u64, phase: TouchPhase, x: f64, y: f64, after: u64) {
+            self.harness
+                .app
+                .on_touch_at(finger, phase, at(x, y), self.start + ms(after));
+        }
+
+        fn land(&mut self, x: f64, y: f64, after: u64) {
+            self.touch(FINGER, TouchPhase::Started, x, y, after);
+        }
+
+        fn slide(&mut self, x: f64, y: f64, after: u64) {
+            self.touch(FINGER, TouchPhase::Moved, x, y, after);
+        }
+
+        fn lift(&mut self, x: f64, y: f64, after: u64) {
+            self.touch(FINGER, TouchPhase::Ended, x, y, after);
+        }
+
+        fn events(self) -> Vec<MouseEvent> {
+            mouse_events(self.harness)
+        }
+    }
+
+    #[test]
+    fn a_tap_clicks_the_cell_under_the_finger() {
+        let mut screen = Screen::new(3);
+        screen.land(35.0, 51.0, 0);
+        screen.slide(38.0, 55.0, 40);
+        screen.lift(38.0, 55.0, 90);
+        let cell = Position::new(2, 3);
+        assert_eq!(
+            screen.events().iter().map(buttons).collect::<Vec<_>>(),
+            vec![
+                (MouseEventType::Motion, false, false, cell),
+                (MouseEventType::Press, true, false, cell),
+                (MouseEventType::Release, true, false, cell),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_long_press_right_clicks_the_cell_under_the_finger() {
+        let mut screen = Screen::new(3);
+        screen.land(35.0, 51.0, 0);
+        screen.lift(35.0, 51.0, 600);
+        let cell = Position::new(2, 3);
+        assert_eq!(
+            screen.events().iter().map(buttons).collect::<Vec<_>>(),
+            vec![
+                (MouseEventType::Motion, false, false, cell),
+                (MouseEventType::Press, false, true, cell),
+                (MouseEventType::Release, false, true, cell),
+            ]
+        );
+    }
+
+    #[test]
+    fn dragging_a_finger_scrolls_the_pane_it_landed_on_with_the_finger() {
+        let mut screen = Screen::new(4);
+        screen.harness.app.on_cursor_moved(at(805.0, 405.0));
+        screen.land(100.0, 200.0, 0);
+        screen.slide(100.0, 260.0, 10);
+        screen.slide(100.0, 300.0, 20);
+        screen.slide(100.0, 280.0, 30);
+        screen.lift(100.0, 280.0, 400);
+        assert_eq!(
+            screen.harness.app.mouse.pointer.cell(geometry()),
+            (80, 20),
+            "the pointer stays where the mouse left it"
+        );
+        let events = screen.events();
+        let landed = Position::new(10, 10);
+        assert_eq!(
+            events[1..]
+                .iter()
+                .map(|event| (
+                    event.wheel_up,
+                    event.wheel_down,
+                    event.wheel_lines,
+                    event.position
+                ))
+                .collect::<Vec<_>>(),
+            vec![
+                (true, false, 3, landed),
+                (true, false, 2, landed),
+                (false, true, 1, landed),
+            ]
+        );
+        assert!(events
+            .iter()
+            .all(|event| !(event.left || event.right || event.wheel_left || event.wheel_right)));
+    }
+
+    #[test]
+    fn a_sideways_drag_scrolls_sideways_only() {
+        let mut screen = Screen::new(6);
+        screen.land(100.0, 200.0, 0);
+        screen.slide(70.0, 215.0, 10);
+        screen.slide(40.0, 290.0, 20);
+        screen.lift(40.0, 290.0, 30);
+        assert!(screen
+            .events()
+            .iter()
+            .all(|event| event.wheel_left && !(event.wheel_up || event.wheel_down)));
+    }
+
+    #[test]
+    fn after_a_tap_the_wheel_still_turns_where_the_mouse_is() {
+        let mut screen = Screen::new(5);
+        screen.harness.app.on_cursor_moved(at(805.0, 405.0));
+        screen.land(35.0, 51.0, 0);
+        screen.lift(35.0, 51.0, 90);
+        screen
+            .harness
+            .app
+            .on_wheel(MouseScrollDelta::LineDelta(0.0, 1.0), TouchPhase::Moved);
+        let events = screen.events();
+        assert_eq!(events[2].position, Position::new(2, 3));
+        assert!(events[4].wheel_up);
+        assert_eq!(events[4].position, Position::new(20, 80));
+    }
+
+    #[test]
+    fn a_tap_leaves_a_mouse_that_is_outside_the_window_outside() {
+        let mut screen = Screen::new(3);
+        screen.harness.app.on_cursor_left();
+        screen.land(35.0, 51.0, 0);
+        screen.lift(35.0, 51.0, 90);
+        let geometry = geometry();
+        assert_eq!(
+            screen.harness.app.mouse.pointer.cell_if_inside(geometry),
+            None
+        );
+    }
+
+    #[test]
+    fn after_a_finger_drag_the_pointer_is_back_where_the_mouse_left_it() {
+        let mut screen = Screen::new(9);
+        screen.harness.app.on_cursor_moved(at(805.0, 405.0));
+        screen.land(35.0, 51.0, 0);
+        screen.slide(95.0, 51.0, 600);
+        screen.lift(95.0, 51.0, 640);
+        assert_eq!(screen.harness.app.mouse.pointer.cell(geometry()), (80, 20));
+
+        screen.land(35.0, 51.0, 1000);
+        screen.slide(95.0, 51.0, 1600);
+        screen.touch(OTHER, TouchPhase::Started, 400.0, 400.0, 1610);
+        assert_eq!(screen.harness.app.mouse.pointer.cell(geometry()), (80, 20));
+    }
+
+    #[test]
+    fn a_mouse_that_moves_during_a_finger_drag_is_where_the_pointer_ends_up() {
+        let mut screen = Screen::new(6);
+        screen.harness.app.on_cursor_moved(at(805.0, 405.0));
+        screen.land(35.0, 51.0, 0);
+        screen.slide(95.0, 51.0, 600);
+        screen.harness.app.on_cursor_moved(at(405.0, 205.0));
+        screen.slide(125.0, 51.0, 620);
+        screen.lift(125.0, 51.0, 640);
+        assert_eq!(screen.harness.app.mouse.pointer.cell(geometry()), (40, 10));
+        let events = screen.events();
+        assert_eq!(events[4].position, Position::new(2, 12));
+        assert_eq!(events[5].position, Position::new(2, 12));
+    }
+
+    #[test]
+    fn a_mouse_that_leaves_during_a_finger_drag_stays_outside() {
+        let mut screen = Screen::new(5);
+        screen.harness.app.on_cursor_moved(at(805.0, 405.0));
+        screen.land(35.0, 51.0, 0);
+        screen.slide(95.0, 51.0, 600);
+        screen.harness.app.on_cursor_left();
+        screen.lift(95.0, 51.0, 640);
+        let geometry = geometry();
+        assert_eq!(
+            screen.harness.app.mouse.pointer.cell_if_inside(geometry),
+            None
+        );
+    }
+
+    #[test]
+    fn the_slop_grows_with_the_display_scale() {
+        let mut screen = Screen::new(3);
+        screen.harness.app.scale = 2.0;
+        screen.land(100.0, 200.0, 0);
+        screen.slide(100.0, 230.0, 10);
+        screen.lift(100.0, 230.0, 20);
+        let events = screen.events();
+        assert_eq!(events[1].event_type, MouseEventType::Press);
+        assert!(events[1].left);
+    }
+
+    #[test]
+    fn moving_after_a_long_press_drags_with_the_left_button_held() {
+        let mut screen = Screen::new(5);
+        screen.land(35.0, 51.0, 0);
+        screen.slide(95.0, 51.0, 600);
+        screen.slide(155.0, 91.0, 620);
+        screen.lift(155.0, 91.0, 640);
+        assert_eq!(
+            screen.events().iter().map(buttons).collect::<Vec<_>>(),
+            vec![
+                (MouseEventType::Motion, false, false, Position::new(2, 3)),
+                (MouseEventType::Press, true, false, Position::new(2, 3)),
+                (MouseEventType::Motion, true, false, Position::new(2, 9)),
+                (MouseEventType::Motion, true, false, Position::new(4, 15)),
+                (MouseEventType::Release, true, false, Position::new(4, 15)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_second_finger_lets_go_of_the_drag_and_nothing_more_is_sent() {
+        let mut screen = Screen::new(7);
+        screen.land(35.0, 51.0, 0);
+        screen.slide(95.0, 51.0, 600);
+        screen.touch(OTHER, TouchPhase::Started, 400.0, 400.0, 610);
+        assert!(!screen.harness.app.mouse.pointer.holding());
+        screen.slide(155.0, 91.0, 620);
+        screen.touch(OTHER, TouchPhase::Moved, 400.0, 300.0, 630);
+        screen.lift(155.0, 91.0, 640);
+        screen.touch(OTHER, TouchPhase::Ended, 400.0, 300.0, 650);
+
+        screen.land(35.0, 51.0, 700);
+        screen.lift(35.0, 51.0, 750);
+        let events = screen.events();
+        assert_eq!(
+            buttons(&events[3]),
+            (MouseEventType::Release, true, false, Position::new(2, 9))
+        );
+        assert_eq!(
+            events[4..].iter().map(buttons).collect::<Vec<_>>(),
+            vec![
+                (MouseEventType::Motion, false, false, Position::new(2, 3)),
+                (MouseEventType::Press, true, false, Position::new(2, 3)),
+                (MouseEventType::Release, true, false, Position::new(2, 3)),
+            ]
+        );
+    }
+
+    #[test]
+    fn losing_focus_lets_go_of_the_drag_and_forgets_the_finger() {
+        let mut screen = Screen::new(7);
+        screen.land(35.0, 51.0, 0);
+        screen.slide(95.0, 51.0, 600);
+        screen.harness.app.on_focus_lost();
+        assert!(!screen.harness.app.mouse.pointer.holding());
+        screen.slide(155.0, 91.0, 620);
+        screen.lift(155.0, 91.0, 640);
+
+        screen.land(35.0, 51.0, 700);
+        screen.lift(35.0, 51.0, 750);
+        let events = screen.events();
+        assert_eq!(events[3].event_type, MouseEventType::Release);
+        assert_eq!(
+            events[4..].iter().map(buttons).collect::<Vec<_>>(),
+            vec![
+                (MouseEventType::Motion, false, false, Position::new(2, 3)),
+                (MouseEventType::Press, true, false, Position::new(2, 3)),
+                (MouseEventType::Release, true, false, Position::new(2, 3)),
+            ]
+        );
+    }
+
+    #[test]
+    fn dragging_a_finger_over_a_long_message_scrolls_the_message() {
+        let mut harness = Harness::new(0, true, "");
+        let long = (0..100)
+            .map(|n| format!("detail {}", n))
+            .collect::<Vec<_>>()
+            .join("\n");
+        harness.app.stranded(anyhow!("{}", long));
+        let line = harness.app.metrics.height as f64;
+        let start = Instant::now();
+        harness
+            .app
+            .on_touch_at(FINGER, TouchPhase::Started, at(100.0, 400.0), start);
+        harness.app.on_touch_at(
+            FINGER,
+            TouchPhase::Moved,
+            at(100.0, 400.0 - 3.0 * line),
+            start + ms(10),
+        );
+        assert_eq!(harness.app.notice.as_ref().unwrap().top(), 3);
+    }
 }

@@ -7,6 +7,7 @@ use crate::input::composition::Composition;
 use crate::input::keyboard;
 use crate::input::momentum::Momentum;
 use crate::input::mouse::PointerState;
+use crate::input::touch;
 use crate::platform::bell;
 use crate::render::atlas::GlyphCache;
 use crate::render::pacing::Pacer;
@@ -345,6 +346,7 @@ impl Rendering {
                 selecting: false,
                 pointer_hidden: false,
                 edge: None,
+                touch: touch::Recognizer::default(),
             },
             timing: Timing {
                 blink: BlinkPhase::On,

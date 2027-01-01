@@ -136,6 +136,7 @@ pub struct PointerState {
     swallowed_middle: bool,
     inside: bool,
     origin: (f64, f64),
+    lent: Option<(PhysicalPosition<f64>, bool)>,
 }
 
 impl PointerState {
@@ -152,10 +153,49 @@ impl PointerState {
     }
 
     fn at(&self, geometry: Geometry) -> Position {
+        self.position_of(self.cursor, geometry)
+    }
+
+    pub fn position_of(&self, cursor: PhysicalPosition<f64>, geometry: Geometry) -> Position {
         cell_at(
-            PhysicalPosition::new(self.cursor.x - self.origin.0, self.cursor.y - self.origin.1),
+            PhysicalPosition::new(cursor.x - self.origin.0, cursor.y - self.origin.1),
             geometry,
         )
+    }
+
+    pub fn lend(&mut self) {
+        if self.lent.is_none() {
+            self.lent = Some((self.cursor, self.inside));
+        }
+    }
+
+    pub fn mouse_moved_while_lent(&mut self, cursor: PhysicalPosition<f64>) -> bool {
+        match self.lent.as_mut() {
+            Some(lent) => {
+                *lent = (cursor, true);
+                true
+            },
+            None => false,
+        }
+    }
+
+    pub fn mouse_left_while_lent(&mut self) -> bool {
+        match self.lent.as_mut() {
+            Some(lent) => {
+                lent.1 = false;
+                true
+            },
+            None => false,
+        }
+    }
+
+    pub fn take_back(&mut self) -> bool {
+        let Some((cursor, inside)) = self.lent.take() else {
+            return false;
+        };
+        self.cursor = cursor;
+        self.inside = inside;
+        true
     }
 
     pub fn moved(
@@ -308,11 +348,7 @@ impl PointerState {
     }
 
     pub fn cell(&self, geometry: Geometry) -> (u16, u16) {
-        let position = self.at(geometry);
-        (
-            position.column.0.min(u16::MAX as usize) as u16,
-            position.line.0.clamp(0, u16::MAX as isize) as u16,
-        )
+        cell_of(self.at(geometry))
     }
 
     pub fn position(&self, geometry: Geometry) -> Position {
@@ -372,6 +408,13 @@ fn accumulate(carried: &mut f64, delta: f64) -> isize {
     (whole as isize).clamp(
         -(MAX_LINES_PER_DELTA as isize),
         MAX_LINES_PER_DELTA as isize,
+    )
+}
+
+pub fn cell_of(position: Position) -> (u16, u16) {
+    (
+        position.column.0.min(u16::MAX as usize) as u16,
+        position.line.0.clamp(0, u16::MAX as isize) as u16,
     )
 }
 
