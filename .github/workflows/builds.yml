@@ -209,7 +209,8 @@ jobs:
   #
   # Tests are what upstream's rust.yml runs: everything on Linux, and on
   # Windows the library tests of the three crates upstream keeps passing there.
-  # A build with both Linux targets runs the Linux tests once, on the first.
+  # A build with both Linux targets runs the Linux tests once, on the first,
+  # and a test job is named after its platform rather than that target.
   #
   # The targets themselves are defined in tooling/builds.py (TARGETS), and
   # each build lists the ones it wants in builds.toml:
@@ -219,7 +220,7 @@ jobs:
   #               Wayland or X11 libraries (WSLg under WSL2)
   #   windows     MSVC, with the C runtime linked in
   build:
-    name: ${{ matrix.build.name }} (${{ matrix.target.name }}, ${{ matrix.role }})
+    name: ${{ matrix.build.name }} (${{ matrix.role == 'test' && matrix.target.test || matrix.target.name }}, ${{ matrix.role }})
     needs: assemble
     if: ${{ !cancelled() && needs.assemble.outputs.jobs != '' && needs.assemble.outputs.jobs != '[]' }}
     permissions:
