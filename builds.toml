@@ -53,6 +53,7 @@ stack = [
   "feat/plugin-frame-items",
   "feat/show-pane-in-tab",
   "feat/plugin-middle-click",
+  "feat/terminal-touch",
 ]
 #targets = ["linux-musl"]
 prerelease = true
