@@ -5,3 +5,4 @@ pub mod keyboard;
 pub mod links;
 pub mod momentum;
 pub mod mouse;
+pub mod touch;

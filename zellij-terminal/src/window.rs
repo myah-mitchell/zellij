@@ -25,6 +25,7 @@ use crate::input::keyboard;
 use crate::input::links::{self, LinkRun};
 use crate::input::momentum::Momentum;
 use crate::input::mouse::PointerState;
+use crate::input::touch;
 use crate::platform::Platform;
 use crate::render::atlas::GlyphCache;
 use crate::render::pacing::{Decision, Pacer};
@@ -279,6 +280,7 @@ struct Mouse {
     selecting: bool,
     pointer_hidden: bool,
     edge: Option<desktop::grips::Grip>,
+    touch: touch::Recognizer,
 }
 
 struct Timing {
@@ -471,6 +473,7 @@ impl App {
                 }
             },
             WindowEvent::MouseWheel { delta, phase, .. } => self.on_wheel(delta, phase),
+            WindowEvent::Touch(touch) => self.on_touch(touch),
             WindowEvent::CursorEntered { .. } => {
                 self.show_pointer();
                 self.mouse.pointer.entered();
