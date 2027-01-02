@@ -276,6 +276,8 @@ enum CommandName {
   UnregisterSettingsEntry = 285;
   RemoteConnections = 286;
   RequestDiagnostics = 287;
+  SetPaneFrameItems = 288;
+  SetDefaultFrameItems = 289;
 }
 
 message PluginCommand {
@@ -489,6 +491,8 @@ message PluginCommand {
     string register_settings_entry_payload = 226;
     string remote_connections_payload = 227;
     api.diagnostics.DiagnosticsRequest request_diagnostics_payload = 228;
+    SetPaneFrameItemsPayload set_pane_frame_items_payload = 229;
+    SetDefaultFrameItemsPayload set_default_frame_items_payload = 230;
   }
 }
 
@@ -1821,4 +1825,13 @@ message SetLiveViewInputPayload {
 
 message BarNamesPayload {
   repeated string bar_names = 1;
+}
+
+message SetPaneFrameItemsPayload {
+  PaneId pane_id = 1;
+  repeated event.FrameItem items = 2;
+}
+
+message SetDefaultFrameItemsPayload {
+  repeated event.FrameItem items = 1;
 }
