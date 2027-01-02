@@ -278,6 +278,7 @@ enum CommandName {
   RequestDiagnostics = 287;
   SetPaneFrameItems = 288;
   SetDefaultFrameItems = 289;
+  ShowPaneWithIdInTab = 290;
 }
 
 message PluginCommand {
@@ -493,6 +494,7 @@ message PluginCommand {
     api.diagnostics.DiagnosticsRequest request_diagnostics_payload = 228;
     SetPaneFrameItemsPayload set_pane_frame_items_payload = 229;
     SetDefaultFrameItemsPayload set_default_frame_items_payload = 230;
+    ShowPaneWithIdInTabPayload show_pane_with_id_in_tab_payload = 231;
   }
 }
 
@@ -1086,6 +1088,13 @@ message ShowPaneWithIdPayload {
   PaneId pane_id = 1;
   bool should_float_if_hidden = 2;
   bool should_focus_pane = 3;
+}
+
+message ShowPaneWithIdInTabPayload {
+  PaneId pane_id = 1;
+  uint64 tab_id = 2;
+  bool should_float_if_hidden = 3;
+  bool should_focus_pane = 4;
 }
 
 message NewTabsWithLayoutInfoPayload {
@@ -1684,6 +1693,10 @@ message HideFloatingPanesPayload {
 
 message ShowFloatingPanesPayload {
   optional uint32 tab_id = 1;
+}
+
+message ShowPaneWithIdInTabResponse {
+  optional string error = 1;
 }
 
 message ShowFloatingPanesResponse {

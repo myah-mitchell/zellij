@@ -44,8 +44,9 @@ use zellij_utils::plugin_api::plugin_command::{
     ProtobufOpenTerminalPaneInPlaceOfPaneIdResponse, ProtobufOpenTerminalResponse,
     ProtobufParseLayoutResponse, ProtobufPluginCommand, ProtobufReadConfigResponse,
     ProtobufRenameLayoutResponse, ProtobufSaveLayoutResponse, ProtobufSaveSessionResponse,
-    ProtobufShowFloatingPanesResponse, ProtobufSlotCommandResponse, ProtobufWriteThemeFileResponse,
-    RenameWebTokenResponse, RevokeAllWebTokensResponse, RevokeTokenResponse,
+    ProtobufShowFloatingPanesResponse, ProtobufShowPaneWithIdInTabResponse,
+    ProtobufSlotCommandResponse, ProtobufWriteThemeFileResponse, RenameWebTokenResponse,
+    RevokeAllWebTokensResponse, RevokeTokenResponse,
 };
 use zellij_utils::plugin_api::plugin_ids::{ProtobufPluginIds, ProtobufZellijVersion};
 use zellij_utils::prompt::{PromptRequest, PromptResult};
@@ -1238,6 +1239,34 @@ pub fn show_pane_with_id(pane_id: PaneId, should_float_if_hidden: bool, should_f
     let protobuf_plugin_command: ProtobufPluginCommand = plugin_command.try_into().unwrap();
     object_to_stdout(&protobuf_plugin_command.encode_to_vec());
     unsafe { host_run_plugin_command() };
+}
+
+/// Show the pane with the specified [PaneId] in the tab with `tab_id`, moving it there first if it
+/// was hidden with [hide_pane_with_id]. Returns `Err` if no tab has that `tab_id` (nothing is
+/// shown) or if the move isn't confirmed in time (the pane is still shown).
+pub fn show_pane_with_id_in_tab(
+    pane_id: PaneId,
+    tab_id: usize,
+    should_float_if_hidden: bool,
+    should_focus_pane: bool,
+) -> Result<(), String> {
+    let plugin_command = PluginCommand::ShowPaneWithIdInTab(
+        pane_id,
+        tab_id,
+        should_float_if_hidden,
+        should_focus_pane,
+    );
+    let protobuf_plugin_command: ProtobufPluginCommand = plugin_command.try_into().unwrap();
+    object_to_stdout(&protobuf_plugin_command.encode_to_vec());
+    unsafe { host_run_plugin_command() };
+    let response_bytes =
+        bytes_from_stdin().map_err(|e| format!("Failed to read response: {:?}", e))?;
+    let response = ProtobufShowPaneWithIdInTabResponse::decode(response_bytes.as_slice())
+        .map_err(|e| format!("Failed to decode response: {}", e))?;
+    match response.error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
 /// Close this plugin pane
