@@ -55,5 +55,5 @@ stack = [
   "feat/plugin-middle-click",
   "feat/terminal-touch",
 ]
-#targets = ["linux-musl"]
+targets = ["linux-musl", "linux-gnu"]
 prerelease = true
